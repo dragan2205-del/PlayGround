@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Operation Balkan Skies</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07101a;font-family:system-ui,-apple-system,sans-serif;color:#eaf2f8;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;inset:0;pointer-events:none;padding:18px}.top{display:flex;justify-content:space-between;align-items:flex-start}.panel{background:rgba(5,13,22,.78);border:1px solid rgba(156,205,227,.23);border-radius:8px;padding:10px 12px;backdrop-filter:blur(8px);box-shadow:0 8px 25px rgba(0,0,0,.25)}
+.title{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#92b5c9}.score{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.stat{margin-top:5px;font-size:12px;color:#aebfcb}.health{width:220px}.bar{height:7px;background:#263746;border-radius:6px;margin-top:7px;overflow:hidden}.fill{height:100%;width:100%;background:linear-gradient(90deg,#7bd2aa,#d7ed8a);transition:.2s}
+#mission{position:absolute;left:50%;top:18px;transform:translateX(-50%);text-align:center}.objectives{font-size:12px;margin-top:4px;color:#d4e7ef}.crosshair{position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);border:1px solid rgba(220,239,247,.45);border-radius:50%}.crosshair:before,.crosshair:after{content:"";position:absolute;background:rgba(220,239,247,.65)}.crosshair:before{width:58px;height:1px;left:-8px;top:21px}.crosshair:after{height:58px;width:1px;top:-8px;left:21px}
+#message{position:absolute;left:50%;bottom:115px;transform:translateX(-50%);font-size:14px;text-align:center;text-shadow:0 2px 8px #000;color:#fff;opacity:0;transition:.25s}.danger{color:#ffb16b!important}
+.controls{position:absolute;left:18px;bottom:18px;display:flex;gap:10px;pointer-events:auto}.btn{width:56px;height:56px;border-radius:50%;border:1px solid rgba(190,221,235,.35);background:rgba(8,20,31,.72);display:grid;place-items:center;font-size:12px;font-weight:800;user-select:none}.btn:active{background:rgba(70,120,145,.8)}
+#fire{position:absolute;right:18px;bottom:18px;width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,181,105,.5);background:rgba(105,46,28,.7);pointer-events:auto;font-size:11px}.mobile-stick{position:absolute;left:26px;bottom:26px;width:130px;height:130px;border-radius:50%;border:1px solid rgba(190,221,235,.18);pointer-events:auto}.stick{position:absolute;width:58px;height:58px;border-radius:50%;left:36px;top:36px;background:rgba(170,210,225,.18);border:1px solid rgba(210,235,245,.28)}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(5,13,22,.86),rgba(10,33,48,.55));text-align:center}.card{max-width:580px;padding:32px}.card h1{font-size:clamp(34px,7vw,72px);line-height:.9;margin:0 0 16px;text-transform:uppercase;letter-spacing:-2px}.card p{color:#b9cbd5;line-height:1.6}.card button{margin-top:12px;border:0;border-radius:6px;padding:14px 24px;background:#e4b16d;color:#101820;font-weight:900;letter-spacing:1px;cursor:pointer;pointer-events:auto}.hidden{display:none!important}
+@media(max-width:700px){.health{width:150px}.top{padding:0}.panel{padding:8px}.title{letter-spacing:2px}.score{font-size:20px}#mission{top:74px}.crosshair{width:34px;height:34px}.crosshair:before{width:46px;left:-7px;top:16px}.crosshair:after{height:46px;top:-7px;left:16px}.controls{display:none}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="top"><div class="panel"><div class="title">Mission 03 · 1999</div><div class="score"><span id="score">0000</span> PTS</div><div class="stat">HOSTILES <span id="kills">0</span>/12</div></div><div class="panel health"><div class="title">Aircraft integrity</div><div class="stat"><span id="hpText">100</span>%</div><div class="bar"><div class="fill" id="hp"></div></div></div></div>
+<div id="mission" class="panel"><div class="title">Primary objective</div><div class="objectives" id="objective">Neutralize armored convoys</div></div><div class="crosshair"></div><div id="message"></div>
+<div class="mobile-stick" id="stick"><div class="stick" id="stickDot"></div></div><button class="btn" id="fire">FIRE</button></div>
+<div id="overlay"><div class="card"><h1>Operation<br>Balkan Skies</h1><p>A fictional 1999 arcade sortie. Fly your NATO-style fighter, clear hostile sites, protect supply routes and avoid civilian zones.</p><button id="start">START SORTIE</button></div></div>
+<script>
+const c=document.getElementById('game'),x=c.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;c.style.width=W+'px';c.style.height=H+'px';x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+let active=false,score=0,kills=0,hp=100,shots=[],enemies=[],particles=[],clouds=[],keys={},tick=0,scroll=0,inv=0;
+const player={x:W*.5,y:H*.72,w:38,h:46,vx:0,vy:0};
+function reset(){score=0;kills=0;hp=100;shots=[];enemies=[];particles=[];inv=120;player.x=W*.5;player.y=H*.72;player.vx=0;player.vy=0;for(let i=0;i<30;i++)clouds.push({x:Math.random()*W,y:Math.random()*H,r:30+Math.random()*90,a:.04+Math.random()*.08});updateHUD()}
+function spawn(){let r=Math.random();enemies.push({type:r>.82?'sam':r>.55?'truck':'jet',x:20+Math.random*(W-40),y:-70,w:r>.82?40:30,h:r>.82?35:28,hp:r>.82?4:r>.55?3:2,phase:Math.random()*6,t:60+Math.random()*120})}
+function updateHUD(){document.getElementById('score').textContent=String(score).padStart(4,'0');document.getElementById('kills').textContent=kills;document.getElementById('hpText').textContent=Math.max(0,Math.ceil(hp));document.getElementById('hp').style.width=Math.max(0,hp)+'%';document.getElementById('hp').style.background=hp<35?'linear-gradient(90deg,#de6e61,#ffb36b)':document.getElementById('hp').style.background}
+function msg(s,danger=false){let m=document.getElementById('message');m.textContent=s;m.className=danger?'danger':'';m.style.opacity=1;clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.opacity=0,2200)}
+addEventListener('keydown',e=>{keys[e.key.toLower?e.key.toLowerCase():e.key]=true;if(e.code==='Space')fire()});addEventListener('keyup',e=>keys[e.key.toLower?e.key.toLowerCase():e.key]=false);
+function fire(){if(!active||tick%5>0)return;shots.push({x:player.x-11,y:player.y-25,vx:-.7,vy:-10,r:3},{x:player.x+11,y:player.y-25,vx:.7,vy:-10,r:3});for(let i=0;i<4;i++)particles.push({x:player.x+(i%2?12:-12),y:player.y-25,vx:(Math.random-.5)*2,vy:-2-Math.random()*2,s:2+Math.random()*3,a:1,c:'#ffd48a'})}
+document.getElementBy('fire')?.addEventListener;
+document.getElementById('fire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+let stick=false,sx=0,sy=0;const st=document.getElementById('stick'),sd=document.getElementById('stickDot');
+st.addEventListener('pointerdown',e=>{stick=true;st.setPointerCapture(e.pointerId);moveStick(e)});st.addEventListener('pointermove',e=>{if(stick)moveStick(e)});st.addEventListener('pointerup',()=>{stick=false;sx=sy=0;sd.style.transform='translate(0,0)'});
+function moveStick(e){let r=st.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),z=Math.hypot(dx,dy)||1,m=Math.min(z,42);sx=dx/z*m/42;sy=dy/z*m/42;sd.style.transform=`translate(${sx*36}px,${sy*36}px)`}
+document.getElementById('start').onclick=()=>{document.getElementById('overlay').classList.add('hidden');reset();active=true;msg('INCOMING — clear the armored column')};
+function collide(a,b){return Math.abs(a.x-b.x)<(a.w+b.w)*.5&&Math.abs(a.y-b.y)<(a.h+b.h)*.5}
+function boom(e,big=false){for(let i=0;i<(big?25:12);i++)particles.push({x:e.x,y:e.y,vx:(Math.random-.5)*(big?7:4),vy:(Math.random-.5)*(big?7:4),s:2+Math.random*(big?10:5),a:1,c:i%3?'#ff9b50':'#ffe2a1'})}
+function loop(){requestAnimationFrame(loop);tick++;scroll=(scroll+2.2)%H;if(!active)return;
+let ax=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0)+sx,ay=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0)-sy;
+player.vx+=ax*.55;player.vy+=ay*.55;player.vx*=.86;player.vy*=.86;player.x=Math.max(28,Math.min(W-28,player.x+player.vx));player.y=Math.max(90,Math.min(H-35,player.y+player.vy));
+if(keys[' '])fire();if(tick%110===0)spawn();if(inv>0)inv--;
+for(let s of shots){s.x+=s.vx;s.y+=s.vy}shots=shots.filter(s=>s.y>-30&&s.x>-20&&s.x<W+20);
+for(let e of enemies){e.y+=e.type==='jet'?2.2:1.05;e.phase+=.03;e.t--;if(e.type==='jet')e.x+=Math.sin(e.phase)*1.7;if(e.type==='sam'&&e.t<=0&&tick%120===0){let dx=player.x-e.x,dy=player.y-e.y,z=Math.hypot(dx,dy)||1;particles.push({x:e.x,y:e.y,vx:dx/z*3,vy:dy/z*3,s:7,a:1,c:'#ef6f5a',enemy:true})}}
+for(let s of shots)for(let e of enemies)if(!s.done&&!e.dead&&collide(s,e)){s.done=true;e.hp--;boom({x:s.x,y:s.y});if(e.hp<=0){e.dead=true;score+=e.type==='sam'?300:e.type==='truck'?200:250;kills++;boom(e,true);if(kills===12){score+=1000;msg('MISSION COMPLETE · supply route secured')}updateHUD()}}
+shots=shots.filter(s=>!s.done);enemies=enemies.filter(e=>!e.dead&&e.y<H+80);
+for(let e of enemies)if(!e.dead&&collide(e,player)&&inv===0){hp-=14;inv=70;boom(player,true);updateHUD();msg('AIRCRAFT DAMAGED',true);if(hp<=0){active=false;document.getElementById('overlay').classList.remove('hidden');document.querySelector('#overlay h1').innerHTML='Sortie<br>ended';document.querySelector('#overlay p').textContent=`Score ${score} · Hostiles cleared ${kills}`;document.getElementById('start').textContent='FLY AGAIN'}}
+for(let p of particles){p.x+=p.vx||0;p.y+=(p.vy||0);if(p.enemy&&collide(p,player)&&inv===0){hp-=9;inv=55;p.done=true;updateHUD()}p.a-=.025;p.s*=.985}particles=particles.filter(p=>p.a>0&&!p.done);
+draw()}
+function poly(n,fill,stroke){x.fillStyle=fill;x.strokeStyle=stroke||'rgba(255,255,255,.5)';x.beginPath();n.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fill();x.stroke()}
+function draw(){x.fillStyle='#5c7d83';x.fillRect(0,0,W,H);x.fillStyle='#526f65';x.beginPath();for(let i=-1;i<12;i++){x.moveTo(i*W/10,0);x.lineTo(i*W/10+W*.06,H)}x.fill();x.fillStyle='rgba(224,239,211,.12)';for(let i=0;i<8;i++){let y=((i*130+scroll*.7)% (H+180))-90;x.fillRect(0,y,W,2);x.fillRect((i*170)%W,y,140,2)}for(let cl of clouds){x.fillStyle=`rgba(228,238,232,${cl.a})`;x.beginPath();x.arc(cl.x,cl.y,cl.r,0,7);x.fill()}
+for(let e of enemies){x.save();x.translate(e.x,e.y);if(e.type==='truck'){poly([[-18,-8],[18,-8],[22,9],[-22,9]],'#53614d','#9aaa85');x.fillStyle='#252d25';x.fillRect(-17,9,7,5);x.fillRect(10,9,7,5)}else if(e.type==='sam'){poly([[-15,-10],[15,-10],[10,12],[-10,12]],'#66705a','#b7c49c');for(let i=-1;i<=1;i+=2)x.fillRect(i*10-2,-17,4,34);x.strokeStyle='#ff8468';x.beginPath();x.arc(0,-10,12,0,7);x.stroke()}else{poly([[-8,-18],[8,-18],[18,16],[0,9],[-18,16]],'#39434a','#afbdc1');x.fillStyle='#bd704f';x.fillRect(-3,-24,6,12)}x.restore()}
+for(let s of shots){if(s.enemy){x.fillStyle='#f38a65';x.beginPath();x.arc(s.x,s.y,6,0,7);x.fill()}else{x.fillStyle='#fff7b0';x.fillRect(s.x-1,s.y-8,2,12)}}
+if(active){x.save();x.translate(player.x,player.y);if(inv%10<5){poly([[0,-28],[13,-5],[11,18],[4,12],[0,25],[-4,12],[-11,18],[-13,-5]],'#d8e2df','#81949a');poly([[-13,-5],[0,-20],[13,-5]],'#9fb0b2');poly([[-17,4],[17,4],[10,12],[-10,12]],'#9fb0b2');x.fillStyle='#f2c46e';x.fillRect(-5,19,10,4)}x.restore()}
+for(let p of particles){x.globalAlpha=p.a;x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,p.s,0,7);x.fill()}x.globalAlpha=1}
+reset();loop();
+</script></body></html>
+</body></html>
